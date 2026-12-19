@@ -142,11 +142,10 @@ public final class CinderConfig {
     if (particleTypeOverrides == null) {
       particleTypeOverrides = new LinkedHashMap<>();
     } else {
-      particleTypeOverrides.replaceAll(
-          (id, chance) -> {
-            float c = (chance == null || chance.isNaN()) ? 1.0f : chance;
-            return Math.max(0.0f, Math.min(1.0f, c));
-          });
+      particleTypeOverrides.replaceAll((id, chance) -> {
+        float c = (chance == null || chance.isNaN()) ? 1.0f : chance;
+        return Math.max(0.0f, Math.min(1.0f, c));
+      });
     }
 
     if (particleTypeNeverCull == null) {
