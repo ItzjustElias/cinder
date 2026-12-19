@@ -4,8 +4,10 @@ import be.eliasb.Cinder;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -17,6 +19,10 @@ public final class CinderConfig {
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
   private static final String FILE_NAME = "cinder.json";
   private static final Object IO_LOCK = new Object();
+  // thread locking
+  private static final Object SNAPSHOT_LOCK = new Object();
+  private static long snapshotSeq = 0; // guarded by SNAPSHOT_LOCK
+  private static long lastWrittenSeq = 0; // guarded by IO_LOCK
 
   public boolean enableFrustumCulling = true;
   public boolean enableOcclusionCulling = true;
@@ -66,38 +72,68 @@ public final class CinderConfig {
     saveNow(file);
   }
 
-  // on bg thread
+  // snapshot is taken on the calling thread
   public static void save() {
     final Path file = configFile();
-    INSTANCE.sanitize();
-    final String json = GSON.toJson(INSTANCE);
-    Thread.startVirtualThread(() -> write(file, json));
+    final long seq;
+    final String json;
+    synchronized (SNAPSHOT_LOCK) {
+      INSTANCE.sanitize();
+      json = GSON.toJson(INSTANCE);
+      seq = ++snapshotSeq;
+    }
+    Thread.startVirtualThread(() -> write(file, json, seq));
   }
 
   static void saveNow(Path file) {
-    INSTANCE.sanitize();
-    write(file, GSON.toJson(INSTANCE));
+    final long seq;
+    final String json;
+    synchronized (SNAPSHOT_LOCK) {
+      INSTANCE.sanitize();
+      json = GSON.toJson(INSTANCE);
+      seq = ++snapshotSeq;
+    }
+    write(file, json, seq);
+  }
+
+  // uses tmp files rather than creating half files on crash
+  private static void write(Path file, String json, long seq) {
+    synchronized (IO_LOCK) {
+      if (seq < lastWrittenSeq) {
+        return; // a newer snapshot was already written, don't overwrite it
+      }
+
+      Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+      try {
+        Files.writeString(tmp, json);
+        try {
+          Files.move(
+              tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+          Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+        lastWrittenSeq = seq;
+      } catch (IOException e) {
+        Cinder.LOGGER.warn("[Cinder] Failed to save config", e);
+        try {
+          Files.deleteIfExists(tmp);
+        } catch (IOException ignored) {
+          // nothing more we can do
+        }
+      }
+    }
   }
 
   // used by tests
   static void reset() {
     synchronized (IO_LOCK) {
       INSTANCE.copyFrom(new CinderConfig());
+      lastWrittenSeq = 0;
     }
   }
 
   private static Path configFile() {
     return Cinder.platform().configDir().resolve(FILE_NAME);
-  }
-
-  private static void write(Path file, String json) {
-    synchronized (IO_LOCK) {
-      try {
-        Files.writeString(file, json);
-      } catch (IOException e) {
-        Cinder.LOGGER.warn("[Cinder] Failed to save config", e);
-      }
-    }
   }
 
   public float getSpawnChance(String particleTypeId) {
@@ -142,11 +178,10 @@ public final class CinderConfig {
     if (particleTypeOverrides == null) {
       particleTypeOverrides = new LinkedHashMap<>();
     } else {
-      particleTypeOverrides.replaceAll(
-          (id, chance) -> {
-            float c = (chance == null || chance.isNaN()) ? 1.0f : chance;
-            return Math.max(0.0f, Math.min(1.0f, c));
-          });
+      particleTypeOverrides.replaceAll((_, chance) -> {
+        float c = (chance == null || chance.isNaN()) ? 1.0f : chance;
+        return Math.max(0.0f, Math.min(1.0f, c));
+      });
     }
 
     if (particleTypeNeverCull == null) {
