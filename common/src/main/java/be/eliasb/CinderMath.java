@@ -6,8 +6,12 @@ public final class CinderMath {
   private CinderMath() {}
 
   public static double frustumCosine(double fovDegrees, double marginDegrees) {
+    return frustumCosine(fovDegrees, marginDegrees, ASSUMED_ASPECT);
+  }
+
+  public static double frustumCosine(double fovDegrees, double marginDegrees, double aspect) {
     double halfV = Math.toRadians(fovDegrees * 0.5);
-    double halfDiag = Math.atan(Math.tan(halfV) * Math.sqrt(1.0 + ASSUMED_ASPECT * ASSUMED_ASPECT));
+    double halfDiag = Math.atan(Math.tan(halfV) * Math.sqrt(1.0 + aspect * aspect));
     double total = halfDiag + Math.toRadians(marginDegrees);
     return total >= Math.PI ? -1.0 : Math.cos(total);
   }
