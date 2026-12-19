@@ -2,8 +2,9 @@ name: Build
 
 on:
   push:
-    branches: [ "master", "main" ]
+    branches: [ "master", "main", "mc/**" ]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: build-${{ github.ref }}
