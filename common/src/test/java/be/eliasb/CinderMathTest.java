@@ -71,6 +71,13 @@ class CinderMathTest {
   }
 
   @Test
+  void widerAspectMeansWiderCone() {
+    double ultrawide = CinderMath.frustumCosine(70, 0, 21.0 / 9.0);
+    double superUltrawide = CinderMath.frustumCosine(70, 0, 32.0 / 9.0);
+    assertTrue(superUltrawide < ultrawide);
+  }
+
+  @Test
   void fixedDistanceIgnoresRenderDistance() {
     assertEquals(32.0, CinderMath.effectiveMaxDistance(false, 12, 100, 32));
   }

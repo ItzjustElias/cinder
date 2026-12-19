@@ -68,8 +68,7 @@ public final class CinderState {
     // fixes changes in FOV and bugs on wider screens then 21:9
     var window = mc.getWindow();
     double aspect = Math.max(window.getWidth(), 1) / (double) Math.max(window.getHeight(), 1);
-    cosFrustum =
-            CinderMath.frustumCosine(mc.options.fov().get(), cfg.frustumMarginDegrees, aspect);
+    cosFrustum = CinderMath.frustumCosine(mc.options.fov().get(), cfg.frustumMarginDegrees, aspect);
 
     active = true;
   }
